@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from . import categorise, db, tax as taxmod
+from . import categorise, db, plans, tax as taxmod
 from .importers import bank_csv
 
 
@@ -91,6 +91,7 @@ def load_demo() -> None:
         {"name": "AustralianSuper", "person": "Sam", "balance": 138000, "return_pct": 7.0, "admin_fees": 80, "insurance_premiums": 300,
          "personal_concessional_annual": 8000},
     ]))
+    db.save("plans", pd.DataFrame([{"name": plans.DEFAULT_PLAN, "description": "Offset first, then invest in VAS"}]))
     db.save("milestones", pd.DataFrame([
         {"date": d(fy + 2, 7, 1), "name": "Alex promotion", "action": "Change income by %", "target": "Alex - hospital salary", "amount": 10},
         {"date": d(fy + 3, 9, 1), "name": "Replace car", "action": "One-off expense", "target": "New car", "amount": 45000},
@@ -107,6 +108,19 @@ def load_demo() -> None:
         {"priority": 3, "name": "Invest the rest", "target_type": "Shares", "target": "VAS",
          "mode": "% of remaining", "value": 100, "active": True},
     ]))
+    plans.ensure()
+    plans.duplicate(plans.DEFAULT_PLAN, "Retire early, all to offset")
+    db.save("plans", db.load("plans").assign(description=lambda d: d["description"].where(
+        d["name"] == plans.DEFAULT_PLAN, "Alex retires 3 years earlier; all surplus to the home loan offset")))
+    rules = db.load("allocation_rules")
+    alt = rules["plan"] == "Retire early, all to offset"
+    rules.loc[alt & (rules["name"] == "Offset the home loan"), "value"] = 100
+    db.save("allocation_rules", rules)
+    ms = db.load("milestones")
+    early = (ms["plan"] == "Retire early, all to offset") & ms["name"].isin(["Alex retires", "Retirement spending"])
+    ms.loc[early, "date"] = date(2043, 7, 1)
+    db.save("milestones", ms)
+    plans.set_active(plans.DEFAULT_PLAN)
     if db.load("category_rules").empty:
         db.save("category_rules", pd.DataFrame([
             {"pattern": "metro hospital", "category": "Salary", "priority": 200, "direction": "Credits"},

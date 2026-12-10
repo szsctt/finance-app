@@ -30,7 +30,7 @@ def _spending(tx: pd.DataFrame, cats: pd.DataFrame) -> pd.DataFrame:
 def render():
     st.title("Spending")
     sample_data.ensure_categories()
-    tabs = st.tabs(["Analysis", "Transactions", "Import statements", "Rules & categories", "Budget for projections"])
+    tabs = st.tabs(["Analysis", "Transactions", "Import", "Rules & categories", "Budget"])
     with tabs[2]:
         import_tab()
     with tabs[1]:
@@ -38,14 +38,14 @@ def render():
     with tabs[0]:
         analysis_tab()
     with tabs[3]:
-        st.subheader("Your categorisation rules")
-        st.caption("Rules are checked before anything else. Example: pattern `metro hospital`, category Salary, applies to Credits.")
+        st.subheader("Rules")
+        st.caption("Checked before built-in rules. Example: `metro hospital` → Salary, credits only.")
         w.edit_table("category_rules", caption=False)
-        if st.button("Re-categorise all transactions (keeps the ones you set by hand)"):
+        if st.button("Re-categorise (keeps manual changes)"):
             recategorise()
         st.subheader("Categories")
         w.edit_table("categories", caption=False)
-        with st.expander("Built-in merchant rules"):
+        with st.expander("Built-in rules"):
             st.dataframe(pd.DataFrame(categorise.DEFAULT_RULES, columns=["Contains", "Category", "Applies to"]),
                          hide_index=True, width="stretch")
     with tabs[4]:
@@ -64,9 +64,8 @@ def recategorise():
 
 
 def import_tab():
-    st.markdown("Upload CSV exports from your bank (CommBank, ANZ, Westpac, NAB, ING, Macquarie, Up, Bendigo, etc.). "
-                "Columns are detected automatically; duplicates are skipped, so overlapping statements are fine.")
-    files = st.file_uploader("Bank statement CSVs", type=["csv"], accept_multiple_files=True)
+    st.caption("CSV exports from any bank. Columns are detected automatically and duplicates are skipped.")
+    files = st.file_uploader("Bank CSVs", type=["csv"], accept_multiple_files=True)
     if not files:
         return
     for i, f in enumerate(files):
@@ -125,7 +124,7 @@ def import_tab():
 def transactions_tab():
     tx = db.load("transactions", include_id=True)
     if tx.empty:
-        st.info("No transactions yet. Use **Import statements**.")
+        st.info("No transactions yet. Use the **Import** tab.")
         return
     cats = db.load("categories")["name"].tolist()
     c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
@@ -147,8 +146,7 @@ def transactions_tab():
     if q:
         f = f[f["description"].str.contains(q, case=False, na=False)]
     f = f.sort_values("date", ascending=False)
-    st.caption(f"{len(f)} transactions shown. Change a category and save; tick *make rule* to apply it to every "
-               "transaction from that merchant from now on.")
+    st.caption(f"{len(f)} transactions. Tick *Make rule* to apply a category change to that merchant from now on.")
     view = f[["id", "date", "description", "amount", "account", "category", "category_source"]].copy()
     view.insert(6, "make rule", False)
     view.insert(0, "delete", False)
@@ -196,7 +194,7 @@ def save_tx_edits(before: pd.DataFrame, after: pd.DataFrame):
 def analysis_tab():
     tx = db.load("transactions")
     if tx.empty:
-        st.info("Import bank statements to see where your money goes.")
+        st.info("No transactions yet. Use the **Import** tab.")
         return
     cats = db.load("categories")
     dmax = tx["date"].max()
@@ -209,22 +207,22 @@ def analysis_tab():
     income = tx[(tx["amount"] > 0) & (tx["category"].isin(["Salary", "Other income", "Interest income"]))]["amount"].sum()
     w.tiles([
         ("Spending", w.money(s["spend"].sum()), None),
-        ("Per month (avg)", w.money(s["spend"].sum() / months), None),
-        ("Income received", w.money(income), "Credits categorised as Salary, Other income or Interest income"),
-        ("Uncategorised", w.money(s.loc[s.category == "Uncategorised", "spend"].sum()), "Fix these on the Transactions tab"),
+        ("Monthly average", w.money(s["spend"].sum() / months), None),
+        ("Income", w.money(income), "Salary, other income and interest"),
+        ("Uncategorised", w.money(s.loc[s.category == "Uncategorised", "spend"].sum()), None),
     ])
     by_cat = s.groupby("category")["spend"].sum()
     c1, c2 = st.columns(2)
     with c1:
         w.chart(charts.donut(by_cat, "Spending by category"))
     with c2:
-        w.chart(charts.treemap(s, ["group", "category"], "spend", "Spending by group and category"))
+        w.chart(charts.treemap(s, ["group", "category"], "spend", "Spending by group"))
 
     top = charts.fold_other(by_cat, 7).index.tolist()
     s["cat7"] = s["category"].where(s["category"].isin(top), "Other")
     piv = s.pivot_table(index="month", columns="cat7", values="spend", aggfunc="sum").fillna(0).reset_index()
     order = [c for c in top if c in piv.columns] + (["Other"] if "Other" in piv.columns else [])
-    w.chart(charts.stacked_bar_time(piv, "month", order, "Monthly spending by category"))
+    w.chart(charts.stacked_bar_time(piv, "month", order, "Spending by month"))
 
     c1, c2 = st.columns(2)
     with c1:
@@ -243,13 +241,12 @@ def analysis_tab():
     leftover = inc.sum() - by_cat.sum()
     if leftover > 0:
         links.append(("Money in", "Not spent", leftover))
-    w.chart(charts.sankey(links, f"Money in and out ({p.lower()})", {"Money in": "#191919", "Not spent": charts.POS}))
-    st.caption("Transfers between your own accounts, loan repayments and investments are excluded from spending "
-               "(change this per category on the Rules & categories tab).")
+    w.chart(charts.sankey(links, f"Money flows ({p.lower()})", {"Money in": "#191919", "Not spent": charts.POS}))
+    st.caption("Transfers, loan repayments and investments are excluded from spending (set per category under Rules & categories).")
 
 
 def budget_tab():
-    st.markdown("These annual amounts drive the projections. Build them from your transactions, then adjust.")
+    st.caption("Annual amounts used in projections.")
     tx = db.load("transactions")
     if not tx.empty:
         cats = db.load("categories")
@@ -263,9 +260,9 @@ def budget_tab():
         fig = go.Figure()
         fig.add_bar(x=cmp.index, y=cmp["Actual (annualised)"], name="Actual (annualised)", marker_color=charts.PALETTE[0])
         fig.add_bar(x=cmp.index, y=cmp["Budget"], name="Budget", marker_color=charts.PALETTE[1])
-        fig.update_layout(title=f"Budget vs actual spending (annualised from {span_days} days)", barmode="group", height=400)
+        fig.update_layout(title=f"Budget vs actual (annualised from {span_days} days)", barmode="group", height=400)
         w.chart(fig)
-        if st.button("Replace budget with annualised actuals by category"):
+        if st.button("Set budget from actuals"):
             new = pd.DataFrame({"name": annual.index, "category": annual.index, "annual_amount": annual.values,
                                 "essential": [bool(dict(zip(cats.name, cats.essential)).get(c)) for c in annual.index],
                                 "indexed": True})

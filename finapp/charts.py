@@ -151,7 +151,7 @@ def projection_sankey(flows: pd.DataFrame, fy: int, title: str | None = None) ->
     """Where the money went in one projected year: income sources -> uses -> where the surplus went."""
     f = flows[flows["fy"] == fy]
     links = []
-    hub = "Cash in"
+    hub = "Income"
     inc = f[(f["kind"] == "income")].groupby("label")["amount"].sum()
     inc = fold_other(inc[inc > 0], 9, "Other income")
     for lbl, v in inc.items():
@@ -165,7 +165,7 @@ def projection_sankey(flows: pd.DataFrame, fy: int, title: str | None = None) ->
         links.append(("Tax refunds", hub, -refund))
     out_groups = {
         "tax": "Tax", "expense": None, "property": "Property costs", "loan_interest": "Loan interest",
-        "loan_principal": "Loan principal", "super": "Super contributions",
+        "loan_principal": "Loan principal", "super": "Super contributions", "reinvest": "Reinvested",
     }
     for kind, node in out_groups.items():
         part = f[(f["kind"] == kind) & (f["amount"] < 0)]
@@ -188,7 +188,7 @@ def projection_sankey(flows: pd.DataFrame, fy: int, title: str | None = None) ->
         for lbl, v in alloc.items():
             links.append(("Surplus", lbl, -v))
     colors = {hub: "#191919", "Tax": NEG, "Surplus": POS, "Living expenses": PALETTE[1]}
-    return sankey(links, title or f"Where the money goes, {taxmod.fy_label(fy)}", colors)
+    return sankey(links, title or f"Money flows, {taxmod.fy_label(fy)}", colors)
 
 
 def bracket_chart(results: dict, cfg: dict) -> go.Figure:
@@ -216,7 +216,7 @@ def bracket_chart(results: dict, cfg: dict) -> go.Figure:
                         hovertemplate=f"Tax-free: {money(r.exempt_income)}<extra></extra>")
     for thr, _ in brackets[1:]:
         fig.add_vline(x=thr, line_dash="dot", line_color=GREY)
-    fig.update_layout(barmode="stack", title=f"Taxable income by tax bracket, {cfg.get('label', '')}",
+    fig.update_layout(barmode="stack", title=f"Tax brackets, {cfg.get('label', '')}",
                       height=160 + 70 * len(people), hovermode="closest", xaxis_tickprefix="$", xaxis_tickformat=",")
     return fig
 
@@ -237,7 +237,7 @@ def rate_curve(cfg: dict, people_incomes: dict, max_income: float | None = None)
         fig.add_scatter(x=[inc], y=[t / inc if inc else 0], mode="markers+text", text=[p], textposition="top center",
                         marker=dict(size=12, color=PALETTE[2 + i % 6], line=dict(color="white", width=2)),
                         name=p, showlegend=False, hovertemplate=f"{p}: $%{{x:,.0f}}, avg %{{y:.1%}}<extra></extra>")
-    fig.update_layout(title=f"Tax rates by taxable income, {cfg.get('label', '')}", yaxis_tickformat=".0%",
+    fig.update_layout(title=f"Tax rates, {cfg.get('label', '')}", yaxis_tickformat=".0%",
                       xaxis_tickprefix="$", xaxis_tickformat=",", height=400, hovermode="closest")
     return fig
 
@@ -253,7 +253,7 @@ def tax_waterfall(r: taxmod.TaxResult, person: str) -> go.Figure:
         text=[money(s[1]) for s in steps], textposition="outside", connector=dict(line=dict(color=GREY, width=1)),
         hovertemplate="%{x}: $%{y:,.0f}<extra></extra>",
     ))
-    fig.update_layout(title=f"{person}: from income to taxable income", height=380, hovermode="closest", showlegend=False)
+    fig.update_layout(title=f"{person}: taxable income", height=380, hovermode="closest", showlegend=False)
     return fig
 
 
@@ -269,7 +269,7 @@ def tax_components(r: taxmod.TaxResult, person: str) -> go.Figure:
         text=[money(s[1]) for s in steps], textposition="outside", connector=dict(line=dict(color=GREY, width=1)),
         hovertemplate="%{x}: $%{y:,.0f}<extra></extra>",
     ))
-    fig.update_layout(title=f"{person}: how the tax bill is built", height=380, hovermode="closest", showlegend=False)
+    fig.update_layout(title=f"{person}: tax", height=380, hovermode="closest", showlegend=False)
     return fig
 
 
@@ -277,7 +277,7 @@ def loan_paths(years: pd.DataFrame, loan_cols: list[str], title="Loan balances")
     return lines(years, "fy_label", loan_cols, title)
 
 
-def timeline(events: pd.DataFrame, title="Plan timeline") -> go.Figure:
+def timeline(events: pd.DataFrame, title="Timeline") -> go.Figure:
     """events: date, label, group"""
     fig = go.Figure()
     groups = list(dict.fromkeys(events["group"]))

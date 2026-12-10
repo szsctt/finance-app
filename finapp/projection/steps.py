@@ -132,6 +132,9 @@ def cash_step(state, ctx: YearContext):
         for p, share in parse_owner(c.get("owner"), ctx.people).items():
             ctx.ti(p).interest += interest * share
         ctx.add(f"Interest: {c['name']}", interest, "income", "Interest")
+        if c.get("reinvest", True) is not False:
+            c["balance"] += interest
+            ctx.add(f"Reinvested: {c['name']}", -interest, "reinvest", "Reinvested")
 
 
 def shares_step(state, ctx: YearContext):
@@ -147,6 +150,10 @@ def shares_step(state, ctx: YearContext):
             ti.dividends += div * share
             ti.franking_credits += frank * share
         ctx.add(f"Dividends: {h['name']}", div, "income", "Dividends")
+        if h.get("reinvest"):
+            h["value"] += div
+            h["cost_base"] += div  # DRP shares get a cost base equal to the dividend
+            ctx.add(f"Reinvested: {h['name']}", -div, "reinvest", "Reinvested")
         ctx.extra["franking_credits"] = ctx.extra.get("franking_credits", 0.0) + frank
         h["value"] = v * (1 + _num(h.get("growth_pct")) / 100)
 
@@ -164,6 +171,10 @@ def other_investments_step(state, ctx: YearContext):
                 else:
                     ctx.ti(p).exempt_income += inc * share
             ctx.add(f"Income: {o['name']}", inc, "income", "Investment income")
+            if o.get("reinvest", True) is not False:
+                o["value"] += inc
+                o["cost_base"] += inc
+                ctx.add(f"Reinvested: {o['name']}", -inc, "reinvest", "Reinvested")
         o["value"] = v * (1 + _num(o.get("growth_pct")) / 100)
 
 
@@ -283,6 +294,14 @@ def loan_step(state, ctx: YearContext):
         if deductible:
             for person, share in parse_owner(prop.get("owner"), ctx.people).items():
                 ctx.deduct(person, "Investment loan interest", interest_total * share)
+        if ln["offset_balance"] >= ln["balance"] > 0 and ln["name"] not in payouts:
+            # fully offset: no interest is being charged, so close the loan using the offset
+            ln["offset_balance"] -= ln["balance"]
+            ctx.notes.append(f"{ln['name']} paid off from its offset (${ln['balance']:,.0f})")
+            ln["balance"] = 0.0
+        if ln["balance"] <= 0.005 and ln["offset_balance"] > 0:
+            _default_cash(state)["balance"] += ln["offset_balance"]
+            ln["offset_balance"] = 0.0
         if ln["name"] in payouts and ln["balance"] > 0:
             ctx.add(f"Pay out {ln['name']}", -ln["balance"], "capital", "Loan payout")
             if ln["offset_balance"]:
@@ -404,6 +423,8 @@ def _apply(state, ctx, rule, amount) -> float:
         ln = _find(state["loans"], tgt) or next((x for x in state["loans"] if x["balance"] > 0), None)
         if not ln:
             return 0.0
+        # money beyond the loan balance saves no interest, so leave it for the next rule
+        amount = min(amount, max(0.0, ln["balance"] - ln["offset_balance"]))
         ln["offset_balance"] += amount
     elif tt == "Extra loan repayment":
         ln = _find(state["loans"], tgt)
@@ -561,6 +582,7 @@ def snapshot_step(state, ctx: YearContext):
     row["Tax"] = -by_kind.get("tax", 0.0)
     row["Super contributions (personal)"] = -by_kind.get("super", 0.0)
     row["Surplus"] = ctx.extra.get("surplus", 0.0)
+    row["Reinvested income"] = -by_kind.get("reinvest", 0.0)
     row["Employer super (SG)"] = sum(ctx.extra.get("sg", {}).values())
     row["Salary sacrifice"] = sum(ctx.extra.get("salary_sacrifice", {}).values())
     row["Franking credits"] = ctx.extra.get("franking_credits", 0.0)

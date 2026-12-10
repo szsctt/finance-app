@@ -1,5 +1,5 @@
 """Page registry. To add a page: create a module with ``render()`` and add a line here."""
-from . import household, income, investments, overview, plan, projections, property, spending, superannuation, tax
+from . import compare, household, income, investments, overview, plan, projections, property, spending, superannuation, tax
 
 # (key, section, title, icon, module)
 PAGES = [
@@ -11,6 +11,7 @@ PAGES = [
     ("property", "Wealth", "Property & loans", ":material/home:", property),
     ("super", "Wealth", "Super", ":material/savings:", superannuation),
     ("tax", "Planning", "Tax", ":material/account_balance:", tax),
-    ("plan", "Planning", "Plan & milestones", ":material/flag:", plan),
+    ("plan", "Planning", "Milestones & cash flows", ":material/flag:", plan),
+    ("plans", "Planning", "Plans", ":material/compare_arrows:", compare),
     ("household", "Setup", "Household & settings", ":material/settings:", household),
 ]

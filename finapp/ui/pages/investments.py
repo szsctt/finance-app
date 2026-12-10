@@ -9,7 +9,7 @@ from .. import widgets as w
 
 def render():
     st.title("Investments")
-    tabs = st.tabs(["Shares & ETFs", "Cash & interest accounts", "Other investments", "Growth over time"])
+    tabs = st.tabs(["Shares & ETFs", "Cash accounts", "Other investments", "Income", "Growth"])
     with tabs[0]:
         shares_tab()
     with tabs[1]:
@@ -21,16 +21,18 @@ def render():
                 w.chart(charts.donut(cash.set_index("name")["balance"], "Cash by account"))
             with c2:
                 inc = (cash["balance"] * cash["interest_rate_pct"].fillna(0) / 100)
-                w.chart(charts.hbar(pd.Series(inc.values, index=cash["name"]), "Interest per year"))
-        st.caption("Offset accounts are entered against their loan on the **Property & loans** page.")
+                w.chart(charts.hbar(pd.Series(inc.values, index=cash["name"]), "Interest (annual)"))
+        st.caption("Offset accounts are entered with their loan under **Property & loans**.")
     with tabs[2]:
         w.edit_table("other_investments")
     with tabs[3]:
+        income_tab()
+    with tabs[4]:
         proj = w.projection()
         real = w.real_toggle("inv_real")
         yrs = proj.real() if real else proj.years
         w.chart(charts.stacked_area(yrs, "fy_label", ["Cash", "Offset accounts", "Shares", "Other investments"],
-                                    "Projected liquid investments"))
+                                    "Liquid assets"))
         f = proj.flows[proj.flows.kind == "allocation"].copy()
         if not f.empty:
             if real:
@@ -38,15 +40,14 @@ def render():
             f["amount"] = -f["amount"]
             piv = f.pivot_table(index="fy_label", columns="category", values="amount", aggfunc="sum").fillna(0).reset_index()
             w.chart(charts.stacked_bar_time(piv, "fy_label", [c for c in piv.columns if c != "fy_label"],
-                                            "Where each year's surplus is invested (your allocation rules)"))
+                                            "Cash flows by year"))
 
 
 def shares_tab():
     with st.expander("Import from CommSec", expanded=db.load("holdings").empty):
-        st.markdown("In CommSec: **Portfolio → Accounts → Download CSV** (holdings), or **Transactions → Download** "
-                    "(trade history, which also rebuilds cost bases). Upload either here.")
+        st.caption("CommSec: **Portfolio → Accounts → Download CSV** (holdings) or **Transactions → Download** (trade history, which also gives cost bases).")
         up = st.file_uploader("CommSec CSV", type=["csv"], key="commsec")
-        owner = st.text_input("Owner of these holdings", value="Joint", help="A name, 'Joint', or e.g. 'Alex:60,Sam:40'")
+        owner = st.text_input("Owner", value="Joint", help="A name, 'Joint', or e.g. 'Alex:60,Sam:40'")
         if up:
             s = db.all_settings()
             try:
@@ -72,7 +73,7 @@ def shares_tab():
                     w.invalidate()
                     st.success("Holdings updated")
                     st.rerun()
-    st.caption("Yield, franking and growth are your assumptions; common ASX codes are pre-filled with rough values.")
+    st.caption("Yield, franking and growth are assumptions. Common ASX codes are pre-filled with rough values.")
     w.edit_table("holdings", caption=False)
     h = db.load("holdings")
     if h.empty:
@@ -99,5 +100,39 @@ def shares_tab():
     fig = go.Figure()
     fig.add_bar(x=h["name"], y=h["dividends"], name="Cash dividend", marker_color=charts.PALETTE[0])
     fig.add_bar(x=h["name"], y=h["franking"], name="Franking credit", marker_color=charts.PALETTE[3])
-    fig.update_layout(barmode="stack", title="Expected annual dividends and franking credits", height=360)
+    fig.update_layout(barmode="stack", title="Dividends and franking credits (annual)", height=360)
     w.chart(fig)
+
+
+def income_tab():
+    st.caption("Calculated from balances and your yield, interest and rent assumptions.")
+    proj = w.projection()
+    fy = w.year_picker(proj, "inv_inc_year")
+    ctx = next(c for c in proj.contexts if c.fy == fy)
+    f = proj.flows[(proj.flows.fy == fy) & (proj.flows.kind == "income")
+                   & proj.flows.category.isin(["Dividends", "Interest", "Investment income", "Rent"])].copy()
+    if f.empty:
+        st.info("No investment income.")
+        return
+    f["source"] = f["label"].str.split(": ", n=1).str[-1]
+    frank = ctx.extra.get("franking_credits", 0.0)
+    w.tiles([(k, w.money(f.loc[f.category == k, "amount"].sum()), None)
+             for k in ["Dividends", "Interest", "Investment income", "Rent"] if (f.category == k).any()]
+            + [("Franking credits", w.money(frank), "Reduce tax; refunded if more than tax payable")])
+    fig = go.Figure()
+    cm = charts.color_map(["Dividends", "Interest", "Investment income", "Rent"])
+    for cat in ["Dividends", "Interest", "Investment income", "Rent"]:
+        part = f[f.category == cat]
+        if part.empty:
+            continue
+        fig.add_bar(y=part["source"], x=part["amount"], name=cat, orientation="h", marker_color=cm[cat],
+                    hovertemplate=f"{cat}: $%{{x:,.0f}}<extra></extra>")
+    fig.update_layout(barmode="stack", title=f"Investment income, {ctx.cfg['label']}", height=150 + 32 * len(f),
+                      hovermode="closest", xaxis_tickprefix="$", xaxis_tickformat=",", yaxis=dict(autorange="reversed"))
+    w.chart(fig)
+    real = w.real_toggle("inv_inc_real")
+    g = proj.flows[(proj.flows.kind == "income") & proj.flows.category.isin(["Dividends", "Interest", "Investment income", "Rent"])].copy()
+    if real:
+        g["amount"] = g["amount"] / g["index"]
+    piv = g.pivot_table(index="fy_label", columns="category", values="amount", aggfunc="sum").fillna(0).reset_index()
+    w.chart(charts.stacked_bar_time(piv, "fy_label", [c for c in piv.columns if c != "fy_label"], "Investment income by year"))

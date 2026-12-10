@@ -80,7 +80,7 @@ _register(Table(
                help="Without cover, the Medicare levy surcharge may apply above the income thresholds."),
         Column("carried_capital_losses", "money", "Carried-forward capital losses", 0.0),
     ],
-    "Everyone whose income, tax and super should be modelled.",
+    "",
 ))
 
 _register(Table(
@@ -105,7 +105,7 @@ _register(Table(
         Column("start_date", "date", "Start date"),
         Column("end_date", "date", "End date"),
     ],
-    "Salaries, self-employment and other income. Amounts are annual, in today's dollars.",
+    "Annual amounts in today's dollars.",
 ))
 
 _register(Table(
@@ -119,7 +119,7 @@ _register(Table(
         Column("start_date", "date", "Start date"),
         Column("end_date", "date", "End date"),
     ],
-    "Living costs used for projections, in today's dollars. Property costs and loan repayments are modelled separately.",
+    "Annual living costs in today's dollars, used for projections. Property costs and loans are entered separately.",
 ))
 
 _register(Table(
@@ -142,7 +142,7 @@ _register(Table(
         Column("priority", "int", "Priority", 100, help="Higher priority rules win."),
         Column("direction", "select", "Applies to", "Any", options=["Any", "Debits", "Credits"]),
     ],
-    "Your rules always win over built-in defaults and the learned model.",
+    "Your rules take priority over built-in rules.",
     key="pattern",
 ))
 
@@ -154,6 +154,8 @@ _register(Table(
         Column("balance", "money", "Balance ($)", 0.0),
         Column("interest_rate_pct", "percent", "Interest rate %", 4.5),
         Column("is_default", "bool", "Default account for leftover surplus", False),
+        Column("reinvest", "bool", "Interest stays in account", True,
+               help="Ticked: interest compounds in the account (still taxed). Unticked: interest joins the year's cash flow."),
     ],
 ))
 
@@ -170,8 +172,10 @@ _register(Table(
         Column("franking_pct", "percent", "Franked %", 70.0, help="Percentage of the dividend that is franked."),
         Column("growth_pct", "percent", "Capital growth % p.a.", 4.0),
         Column("acquired_date", "date", "Acquired"),
+        Column("reinvest", "bool", "Reinvest dividends (DRP)", False,
+               help="Ticked: dividends buy more of this holding (still taxed). Unticked: dividends join the year's cash flow."),
     ],
-    "Listed shares and ETFs. Import a CommSec holdings export to fill this in.",
+    "",
 ))
 
 _register(Table(
@@ -184,8 +188,10 @@ _register(Table(
         Column("growth_pct", "percent", "Growth % p.a.", 3.0),
         Column("income_yield_pct", "percent", "Income yield %", 0.0),
         Column("income_taxable", "bool", "Income is taxable", True),
+        Column("reinvest", "bool", "Reinvest income", True,
+               help="Ticked: income is added to this investment (still taxed). Unticked: it joins the year's cash flow."),
     ],
-    "Bonds, term deposits, managed funds, crypto, collectibles, and so on.",
+    "Term deposits, bonds, managed funds, crypto, etc.",
 ))
 
 _register(Table(
@@ -214,7 +220,7 @@ _register(Table(
         Column("sale_date", "date", "Planned sale date"),
         Column("selling_costs_pct", "percent", "Selling costs %", 2.5),
     ],
-    "Your home and investment properties. Costs are in today's dollars and rise with inflation.",
+    "Costs are in today's dollars and rise with inflation.",
 ))
 
 _register(Table(
@@ -249,7 +255,17 @@ _register(Table(
 ))
 
 _register(Table(
-    "milestones", "Plan milestones",
+    "plans", "Plans",
+    [
+        Column("name", "text", "Plan", required=True),
+        Column("description", "text", "Description"),
+        Column("inflation_pct", "percent", "Inflation % (blank = default)", None),
+    ],
+    "Each plan has its own milestones, cash flow rules and inflation rate. Everything else is shared.",
+))
+
+_register(Table(
+    "milestones", "Milestones",
     [
         Column("date", "date", "Date", required=True),
         Column("name", "text", "Milestone"),
@@ -257,13 +273,14 @@ _register(Table(
         Column("target", "text", "Applies to", help="Name of the income stream, budget item, rule, person, holding, etc."),
         Column("amount", "number", "Amount / value"),
         Column("notes", "text", "Notes"),
+        Column("plan", "text", "Plan"),
     ],
-    "Changes that happen at a point in time. Each applies from the start of the financial year that contains its date.",
+    "Dated changes. Each applies from the start of the financial year containing its date.",
     key="name",
 ))
 
 _register(Table(
-    "allocation_rules", "Surplus allocation rules",
+    "allocation_rules", "Cash flow rules",
     [
         Column("priority", "int", "Order", 1),
         Column("name", "text", "Rule", required=True),
@@ -275,8 +292,9 @@ _register(Table(
         Column("mode", "select", "How much", "% of remaining", options=["% of remaining", "Fixed $ per year", "Top up to balance"]),
         Column("value", "number", "Value", 100.0, help="Percent, dollars per year (today's $), or a target balance (today's $)."),
         Column("active", "bool", "Active", True),
+        Column("plan", "text", "Plan"),
     ],
-    "After expenses, loan repayments and tax, the surplus goes through these rules in order. Anything left goes to the default cash account. Shortfalls come out of cash, then offsets, then shares.",
+    "Surplus after spending, loans and tax is applied in order. Leftover goes to the default cash account. Shortfalls come from cash, then offsets, then shares.",
 ))
 
 # Transactions are imported, not edited as a whole grid, so they keep a hash key.

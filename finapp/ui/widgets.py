@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from .. import db
+from .. import db, plans
 from ..projection import engine, model
 from ..projection.milestones import ACTIONS
 from ..schema import TABLES
@@ -34,7 +34,7 @@ def column_config(table: str) -> dict:
         if c.kind == "text":
             cfg[c.name] = st.column_config.TextColumn(label, help=c.help, required=c.required)
         elif c.kind == "money":
-            cfg[c.name] = st.column_config.NumberColumn(label, help=c.help, format="dollar", default=c.default)
+            cfg[c.name] = st.column_config.NumberColumn(label, help=c.help, format="localized", default=c.default)
         elif c.kind == "percent":
             cfg[c.name] = st.column_config.NumberColumn(label, help=c.help, format="%.2f", default=c.default)
         elif c.kind == "number":
@@ -52,24 +52,56 @@ def column_config(table: str) -> dict:
 
 
 def edit_table(table: str, key: str | None = None, height: int | None = None, caption: bool = True,
-               hide: list[str] | None = None) -> pd.DataFrame:
-    """Editable grid for any table in schema.TABLES, with a Save button."""
+               hide: list[str] | None = None, columns: list[str] | None = None, scope: dict | None = None,
+               allow_add: bool = True) -> pd.DataFrame:
+    """Editable grid for any table in schema.TABLES, with a Save button.
+
+    ``columns`` shows a subset of columns (others are kept as they are).
+    ``scope`` shows and edits only rows matching e.g. {"plan": "Base plan"}; new rows get those values.
+    """
     t = TABLES[table]
     if caption and t.description:
         st.caption(t.description)
-    df = db.load(table)
+    full = db.load(table, include_id=True)
+    view = full
+    if scope:
+        for k, v in scope.items():
+            view = view[view[k] == v]
+    shown = ["id"] + [c for c in (columns or t.column_names) if c not in (scope or {})]
+    view = view[shown].reset_index(drop=True)
     cfg = column_config(table)
-    for h in hide or []:
+    cfg["id"] = None
+    for h in (hide or []) + list(scope or {}):
         cfg[h] = None
     with st.form(key or f"form_{table}", border=False):
-        edited = st.data_editor(df, column_config=cfg, num_rows="dynamic", width="stretch",
-                                hide_index=True, key=(key or table) + "_editor", height=height or "auto")
-        if st.form_submit_button("Save changes", type="primary"):
-            n = db.save(table, edited)
+        edited = st.data_editor(view, column_config=cfg, num_rows="dynamic" if allow_add else "fixed",
+                                width="stretch", hide_index=True, key=(key or table) + "_editor",
+                                height=height or "auto")
+        if st.form_submit_button("Save", type="primary"):
+            n = save_edited(table, full, edited, scope)
             invalidate()
-            st.toast(f"Saved {n} rows to {t.label.lower()}")
+            st.toast(f"Saved {n} rows")
             st.rerun()
-    return df
+    return view
+
+
+def save_edited(table: str, full: pd.DataFrame, edited: pd.DataFrame, scope: dict | None) -> int:
+    """Merge an edited (possibly partial, possibly scoped) view back into the full table."""
+    t = TABLES[table]
+    by_id = {int(r["id"]): r for r in full.to_dict("records") if r.get("id") is not None}
+    out = []
+    for r in edited.to_dict("records"):
+        rid = r.get("id")
+        rid = None if rid is None or pd.isna(rid) else int(rid)
+        base = dict(by_id[rid]) if rid in by_id else {c.name: c.default for c in t.columns}
+        base.update({k: v for k, v in r.items() if k != "id"})
+        base.update(scope or {})
+        out.append(base)
+    # rows outside the view are kept; rows in the view but removed by the user are dropped
+    view_ids = {int(i) for i in full["id"]} if not scope else {
+        int(r["id"]) for r in full.to_dict("records") if all(r.get(k) == v for k, v in scope.items())}
+    kept = [r for i, r in by_id.items() if i not in view_ids]
+    return db.save(table, pd.DataFrame(kept + out, columns=["id"] + t.column_names).drop(columns="id"))
 
 
 def invalidate():
@@ -77,8 +109,8 @@ def invalidate():
 
 
 @st.cache_data(show_spinner="Running projection…")
-def get_projection(_version: str) -> engine.Projection:
-    return engine.run(model.load_scenario())
+def get_projection(_version: str, plan: str) -> engine.Projection:
+    return engine.run(model.load_scenario(plan))
 
 
 def data_version() -> str:
@@ -96,8 +128,8 @@ def data_version() -> str:
     return h.hexdigest()
 
 
-def projection() -> engine.Projection:
-    return get_projection(data_version())
+def projection(plan: str | None = None) -> engine.Projection:
+    return get_projection(data_version(), plan or plans.active())
 
 
 def money(v) -> str:
@@ -128,8 +160,8 @@ def tiles(items: list[tuple[str, str, str | None]]):
 
 
 def real_toggle(key: str = "real") -> bool:
-    return st.toggle("Show in today's dollars (inflation-adjusted)", value=True, key=key,
-                     help="Future amounts divided by the assumed price rise, so they are comparable with today's money.")
+    return st.toggle("Today's dollars", value=True, key=key,
+                     help="Adjust future amounts for inflation. Off shows nominal dollars.")
 
 
 def year_picker(proj: engine.Projection, key: str = "year", label: str = "Financial year") -> int:
@@ -140,3 +172,7 @@ def year_picker(proj: engine.Projection, key: str = "year", label: str = "Financ
 
 def chart(fig, **kw):
     st.plotly_chart(fig, width="stretch", **kw)
+
+
+def plan_caption():
+    st.caption(f"Plan: **{plans.active()}** (change in the sidebar)")

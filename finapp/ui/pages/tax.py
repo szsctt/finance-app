@@ -16,7 +16,7 @@ def render():
     fy = w.year_picker(proj, "tax_year")
     ctx = next(c for c in proj.contexts if c.fy == fy)
     res = ctx.tax_results
-    st.caption(f"Using {ctx.cfg['rates_from']} rates. Australian resident rates; see Household & settings for the table.")
+    st.caption(f"Australian resident rates for {ctx.cfg['rates_from']}.")
 
     w.tiles([(f"{p}: tax", w.money(r.net_tax),
               f"Taxable {w.money(r.taxable_income)}, tax-free {w.money(r.exempt_income)}, "
@@ -33,7 +33,7 @@ def render():
             w.chart(charts.tax_waterfall(r, p))
         with c2:
             w.chart(charts.tax_components(r, p))
-        with st.expander(f"{p}: details"):
+        with st.expander("Details"):
             items = [("Assessable", k, v) for k, v in r.assessable.items()] + \
                     [("Deduction", k, -v) for k, v in r.deductions.items()] + [
                     ("Result", "Taxable income", r.taxable_income), ("Result", "Tax-free (exempt) income", r.exempt_income),
@@ -62,13 +62,13 @@ def render():
     st.write(f"Tax changes by **{w.money(diff)}**"
              + (f", i.e. {diff / net_change:.1%} of the net change in income." if net_change else "."))
 
-    st.subheader("Tax over time")
+    st.subheader("Tax by year")
     real = w.real_toggle("tax_real")
     t = proj.tax.copy()
     if real:
         t["net_tax"] = t["net_tax"] / t["index"]
     piv = t.pivot_table(index="fy_label", columns="person", values="net_tax", aggfunc="sum").reset_index()
-    w.chart(charts.stacked_bar_time(piv, "fy_label", [c for c in piv.columns if c != "fy_label"], "Net tax by person"))
+    w.chart(charts.stacked_bar_time(piv, "fy_label", [c for c in piv.columns if c != "fy_label"], "Tax by person"))
     rates = proj.tax.pivot_table(index="fy_label", columns="person", values="average_rate").reset_index()
     fig = charts.lines(rates, "fy_label", [c for c in rates.columns if c != "fy_label"], "Average tax rate", y_title="")
     fig.update_traces(hovertemplate="%{y:.1%}")

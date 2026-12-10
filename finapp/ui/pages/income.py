@@ -8,10 +8,8 @@ from .. import widgets as w
 
 def render():
     st.title("Income")
-    st.markdown("Add each salary, business or other income. **Tax-free amount / %** is excluded from taxable "
-                "income (for example salary packaging or other exempt income). Tick *reportable fringe benefit* if it "
-                "appears on your income statement as a reportable fringe benefit, so it counts for the Medicare levy "
-                "surcharge and Division 293 tests.")
+    st.caption("Tax-free amount or % is excluded from taxable income. Tick *reportable fringe benefit* for "
+               "salary packaging, so it counts toward the Medicare levy surcharge and Division 293 income tests.")
     w.edit_table("income_streams")
     streams = db.load("income_streams")
     if streams.empty:
@@ -34,21 +32,21 @@ def render():
         for i, col in enumerate(["Taxable", "Tax-free", "Salary sacrifice"]):
             fig.add_bar(y=df["Stream"], x=df[col], name=col, orientation="h", marker_color=[charts.PALETTE[0], charts.POS, charts.PALETTE[6]][i],
                         marker_line=dict(color="white", width=2), hovertemplate=f"{col}: $%{{x:,.0f}}<extra></extra>")
-        fig.update_layout(barmode="stack", title=f"Gross income by stream, {y0.cfg['label']}", height=150 + 60 * len(df),
+        fig.update_layout(barmode="stack", title=f"Income by stream, {y0.cfg['label']}", height=150 + 60 * len(df),
                           hovermode="closest", xaxis_tickprefix="$", xaxis_tickformat=",")
         w.chart(fig)
     with c2:
         inc = proj.flows[(proj.flows.fy == y0.fy) & (proj.flows.kind == "income")].groupby("category")["amount"].sum()
-        w.chart(charts.donut(inc, "All income by type this year"))
+        w.chart(charts.donut(inc, "Income by type"))
 
-    st.subheader("Income over time")
+    st.subheader("Income by year")
     real = w.real_toggle("inc_real")
     f = proj.flows[proj.flows.kind == "income"].copy()
     if real:
         f["amount"] = f["amount"] / f["index"]
     piv = f.pivot_table(index="fy_label", columns="category", values="amount", aggfunc="sum").fillna(0).reset_index()
     cols = [c for c in piv.columns if c != "fy_label"]
-    w.chart(charts.stacked_area(piv, "fy_label", cols, "Projected income by type"))
+    w.chart(charts.stacked_area(piv, "fy_label", cols, "Income by type"))
     yrs = proj.real() if real else proj.years
     w.chart(charts.lines(yrs, "fy_label", ["Employer super (SG)", "Salary sacrifice", "Tax-free income"],
-                         "Super guarantee, salary sacrifice and tax-free income"))
+                         "Super guarantee, salary sacrifice, tax-free income"))

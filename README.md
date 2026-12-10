@@ -30,15 +30,16 @@ file. **Household & settings → Download backup** exports everything as JSON.
 
 | Page | Highlights |
 |---|---|
-| **Overview** | Net worth, this year's income/tax/surplus, a Sankey of where the money goes, assets vs debts over time |
+| **Overview** | Net worth, this year's income/tax/surplus, money flows Sankey, assets vs debts over time |
 | **Projections** | Year-by-year net worth, cash flow and Sankey, in today's dollars or nominal; CSV download |
 | **Income** | Multiple salary, self-employment and other streams; a **tax-free portion** ($ or %) excluded from taxable income, optionally treated as a reportable fringe benefit (salary packaging); salary sacrifice; work/business deductions; start/end dates |
 | **Spending** | Import bank CSVs (CommBank, ANZ, Westpac, NAB and most others auto-detected, with manual column mapping as fallback); duplicate-safe; automatic categorisation (your rules → a model learned from your corrections → built-in Australian merchant rules); edit categories inline and turn a correction into a rule; donut, treemap, monthly stacked bars, top merchants, money-in/money-out Sankey; build the projection budget from actual spending |
-| **Investments** | Shares/ETFs with dividend yield, **franking %** and growth; **CommSec import** (holdings CSV or transaction history); cash & interest accounts; other investments (term deposits, bonds, crypto...) |
+| **Investments** | Shares/ETFs with dividend yield, **franking %** and growth; **CommSec import** (holdings CSV or transaction history); cash & interest accounts; other investments (term deposits, bonds, crypto...); per-holding choice to **reinvest income** (DRP, compounding interest) or add it to cash flow; investment income summary |
 | **Property & loans** | Home and investment properties, rent, vacancy, management fees and costs, depreciation; P&I or interest-only loans with **offset accounts** and extra repayments; negative gearing; planned purchases and sales with CGT |
 | **Super** | Balances, SG, salary sacrifice, personal deductible and non-concessional contributions, cap checks, Division 293, pension-phase drawdown from retirement |
 | **Tax** | Per-person bracket chart, marginal/average rate curve, income → taxable income waterfall, tax bill build-up (LITO, Medicare levy, MLS, Div 293, franking credits), value of the tax-free income, what-if calculator |
-| **Plan & milestones** | Dated milestones (pay rise, retire, one-off costs, sell shares, change rules, interest rate changes...), a timeline, and **surplus allocation rules** (e.g. top up emergency fund to $30k, 60% to offset, rest into VAS) |
+| **Milestones & cash flows** | Dated milestones (pay rise, retire, one-off costs, sell shares, change rules, interest rate changes...), a timeline, and **cash flow rules** for the surplus (e.g. top up emergency fund to $30k, 60% to offset, rest into VAS) |
+| **Plans** | Several plans over the same household data, each with its own milestones, cash flow rules and inflation rate; copy a plan, switch in the sidebar, compare side by side |
 
 ## Tax settings
 
@@ -58,6 +59,7 @@ Years after the last listed year reuse it. Brackets stay fixed (bracket creep) u
 * Medicare levy low-income reduction uses the single threshold per person. No HELP/HECS, SAPTO, PAYG instalment timing, or Division 296 ($3m super) tax.
 * Capital gains assume assets are held over 12 months (except property bought and sold in the same year). Losses offset non-discountable gains first.
 * Super returns are entered net of fees and earnings tax.
+* Money sent to an offset is capped at the loan balance (extra flows to the next rule). Once a loan is fully offset it is closed using the offset and the remainder moves to the default cash account.
 * This is a planning tool, not tax advice.
 
 ## Project layout
