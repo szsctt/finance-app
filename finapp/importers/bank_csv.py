@@ -4,6 +4,7 @@ Handles the common Australian layouts:
 * CommBank: no header — Date, Amount, Description, Balance
 * ANZ: no header — Date, Amount, Description
 * Westpac: header with Date, Narrative, Debit Amount, Credit Amount, Balance
+* Bankwest: header with Transaction Date, Narration, Debit, Credit (pending "AUTHORISATION ONLY" rows skipped)
 * NAB: header with Date, Amount, ..., Transaction Details, Balance, Category, Merchant Name
 * Most others with Date / Description / Amount (or Debit/Credit) headers
 
@@ -19,11 +20,14 @@ from dataclasses import dataclass
 import pandas as pd
 
 DATE_HINTS = ("date", "posted", "transaction date", "effective")
-DESC_HINTS = ("description", "narrative", "details", "transaction details", "memo", "payee", "merchant", "particulars")
+DESC_HINTS = ("description", "narrative", "narration", "details", "transaction details", "memo", "payee", "merchant", "particulars")
 AMOUNT_HINTS = ("amount", "value", "amt")
 DEBIT_HINTS = ("debit", "withdrawal", "money out", "paid out")
 CREDIT_HINTS = ("credit", "deposit", "money in", "paid in")
 SKIP_HINTS = ("balance", "category", "serial", "account", "bsb")
+
+
+PENDING = re.compile(r"^\s*(authori[sz]ation only|pending)\b", re.I)
 
 
 @dataclass
@@ -139,7 +143,7 @@ def read_raw(raw: bytes | str, has_header: bool | None = None) -> tuple[pd.DataF
 
 
 def parse(raw: bytes | str, account: str = "", source_file: str = "",
-          mapping: Mapping | None = None) -> tuple[pd.DataFrame, Mapping]:
+          mapping: Mapping | None = None, skip_pending: bool = True) -> tuple[pd.DataFrame, Mapping]:
     df, has_header = read_raw(raw, None if mapping is None else mapping.has_header)
     m = mapping or guess_mapping(df, has_header)
     out = pd.DataFrame()
@@ -153,7 +157,11 @@ def parse(raw: bytes | str, account: str = "", source_file: str = "",
         out["amount"] = credit - debit
     out["account"] = account
     out["source_file"] = source_file
-    out = out.dropna(subset=["date", "amount"]).reset_index(drop=True)
+    out = out.dropna(subset=["date", "amount"])
+    if skip_pending:
+        # Card authorisations reappear as normal transactions once they settle, so keeping both double-counts.
+        out = out[~out["description"].str.match(PENDING, na=False)]
+    out = out.reset_index(drop=True)
     out["hash"] = make_hashes(out)
     return out, m
 

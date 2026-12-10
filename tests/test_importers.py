@@ -58,3 +58,17 @@ def test_commsec_real_holdings_layout():
     assert (h["units"] == 20).all() and (h["price"] == 1).all()
     assert round(h.loc[h.name == "MAP", "cost_base"].iloc[0], 2) == 8.66  # 20 units x $0.433
     assert h.loc[h.name == "BHP", "cost_base"].isna().all()  # purchase price 0 means unknown
+
+
+def test_real_cba_and_bankwest_layouts():
+    from pathlib import Path
+    fx = Path(__file__).parent / "fixtures"
+    cba, m = bank_csv.parse((fx / "cba_with_header.csv").read_bytes(), "CBA")
+    assert m.amount == "Amount" and m.description == "Description" and len(cba) == 12
+    assert cba["amount"].iloc[0] == -0.47
+    bw, m = bank_csv.parse((fx / "bankwest.csv").read_bytes(), "Bankwest")
+    assert m.description == "Narration" and m.debit == "Debit" and m.credit == "Credit"
+    assert len(bw) == 6  # two pending AUTHORISATION ONLY rows skipped
+    assert (bw["amount"] == -20).all()
+    cats = categorise.categorise(bw)["category"].tolist()
+    assert cats.count("Groceries") == 2 and "Fuel" in cats and "Clothing" in cats
