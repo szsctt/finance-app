@@ -60,6 +60,10 @@ def shares_tab():
                 st.write(f"Read a CommSec **{kind}** file: {len(imported)} holdings, "
                          f"market value {w.money((imported['units'] * imported['price']).sum())}.")
                 st.dataframe(imported, hide_index=True, width="stretch")
+                missing = imported.loc[imported["cost_base"].isna(), "name"].tolist()
+                if missing:
+                    st.warning("CommSec didn't include a purchase price for " + ", ".join(missing) +
+                               ". Enter their cost base below so capital gains are right; until then the current value is used.")
                 mode = st.radio("How to apply", ["Update matching codes and add new ones", "Replace all holdings"], horizontal=True)
                 if st.button("Apply import", type="primary"):
                     cur = db.load("holdings")

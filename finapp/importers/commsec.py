@@ -47,6 +47,10 @@ KNOWN_SECURITIES = {
     "RIO": (5.0, 100, "Rio Tinto"),
     "FMG": (7.0, 100, "Fortescue"),
     "WDS": (6.0, 100, "Woodside Energy"),
+    "BOQ": (6.0, 100, "Bank of Queensland"),
+    "SUN": (5.0, 100, "Suncorp Group"),
+    "S32": (3.0, 100, "South32"),
+    "RHC": (2.5, 100, "Ramsay Health Care"),
     "AFI": (3.5, 100, "Australian Foundation Investment Co"),
     "ARG": (4.0, 100, "Argo Investments"),
 }
@@ -151,6 +155,8 @@ def parse_holdings(df: pd.DataFrame, defaults: dict) -> pd.DataFrame:
             cb = _num(r.get(purchase)) * u
         else:
             cb = float("nan")
+        if not pd.isna(cb) and cb <= 0:
+            cb = float("nan")  # CommSec shows 0 when it doesn't know the purchase price; leave blank for you to fill in
         rows.append({"name": c, "units": u, "price": price, "cost_base": cb,
                      "description": str(r.get(desc) or "") if desc and desc != code else ""})
     return _with_defaults(rows, defaults)

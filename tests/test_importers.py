@@ -46,3 +46,15 @@ def test_commsec(tmp_path):
     assert kind == "transactions"
     vgs = t[t.name == "VGS"].iloc[0]
     assert vgs.units == 180 and round(vgs.cost_base) == round(19019.95 * 0.9)
+
+
+def test_commsec_real_holdings_layout():
+    """Real CommSec export: preamble lines, CHESS/Issuer Sponsored sections, Subtotal/Total rows."""
+    from pathlib import Path
+    raw = (Path(__file__).parent / "fixtures" / "commsec_holdings_real_layout.csv").read_bytes()
+    h, kind = commsec.parse(raw)
+    assert kind == "holdings"
+    assert h["name"].tolist() == ["BHP", "BOQ", "CBA", "MAP", "RGS", "RHC", "S32", "SUN", "TLS", "WDS"]
+    assert (h["units"] == 20).all() and (h["price"] == 1).all()
+    assert round(h.loc[h.name == "MAP", "cost_base"].iloc[0], 2) == 8.66  # 20 units x $0.433
+    assert h.loc[h.name == "BHP", "cost_base"].isna().all()  # purchase price 0 means unknown
