@@ -212,6 +212,19 @@ def is_empty() -> bool:
         return con.execute("SELECT COUNT(*) FROM people").fetchone()[0] == 0
 
 
+def clear_all(keep_transactions: bool = False, keep_settings: bool = True) -> None:
+    """Delete all user data. Categories come back as defaults on next start."""
+    with connect() as con:
+        for name in TABLES:
+            if keep_transactions and name in ("transactions", "categories", "category_rules"):
+                continue
+            con.execute(f"DELETE FROM {_quote(name)}")
+        if keep_settings:
+            con.execute("DELETE FROM settings WHERE key = 'active_plan'")
+        else:
+            con.execute("DELETE FROM settings")
+
+
 def export_json() -> str:
     """Whole database as JSON, for backups."""
     data = {"settings": all_settings()}

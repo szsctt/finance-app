@@ -79,3 +79,9 @@ def test_reinvested_income_is_taxed_but_not_spendable(demo_db):
     divs = a.flows[(a.flows.fy == fy) & (a.flows.category == "Dividends")]["amount"].sum()
     assert abs((a.years["Surplus"].iloc[0] - b.years["Surplus"].iloc[0]) - divs) < 1
     assert b.years["Reinvested income"].iloc[0] > divs - 1
+
+
+def test_clear_all(demo_db):
+    demo_db.clear_all()
+    assert demo_db.is_empty()
+    assert demo_db.load("transactions").empty and demo_db.load("plans").empty

@@ -55,17 +55,19 @@ def render():
         db.import_json(up.getvalue().decode())
         w.invalidate()
         st.success("Restored")
-    with c3.popover("Demo data"):
-        st.write("Replace all data with the demo household?")
-        if st.button("Yes, load demo"):
-            sample_data.load_demo()
+    c1, c2, _ = st.columns(3)
+    with c1.popover("Clear all data", icon=":material/delete:"):
+        st.write("Delete all people, income, spending, investments, property, super, plans and rules? "
+                 "Download a backup first if you might want it back.")
+        keep_tx = st.checkbox("Keep bank transactions and categories")
+        keep_settings = st.checkbox("Keep assumptions (inflation etc.)", value=True)
+        if st.button("Delete everything", type="primary"):
+            db.clear_all(keep_transactions=keep_tx, keep_settings=keep_settings)
             w.invalidate()
             st.rerun()
-        if st.button("Clear all data"):
-            for name in ("people", "income_streams", "budget", "cash_accounts", "holdings", "other_investments",
-                         "properties", "loans", "super_accounts", "milestones", "allocation_rules", "category_rules", "plans"):
-                db.save(name, pd.DataFrame())
-            with db.connect() as con:
-                con.execute("DELETE FROM transactions")
+    with c2.popover("Load demo household"):
+        st.write("Replace all data with the demo household?")
+        if st.button("Load demo", type="primary"):
+            sample_data.load_demo()
             w.invalidate()
             st.rerun()
